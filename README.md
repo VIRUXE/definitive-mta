@@ -56,9 +56,11 @@ Copy `out/definitive` into your server's `mods/deathmatch/resources` and
 given. The command refuses to overwrite a folder it did not create unless you
 pass `--force`.
 
-The resource contains `meta.xml`, `data.lua` (the changes), `server.lua`,
-`client.lua` and a `README.md` with three tables: changes applied, changes not
-applied and why, and the status of every file compared.
+The resource contains `meta.xml`, `shared/data.lua` (the changes), the scripts
+that apply them (`server/` for handling and weapons, `client/` for object
+physics, `shared/util.lua` for helpers both use) and a `README.md` with three
+tables: changes applied, changes not applied and why, and the status of every
+file compared.
 
 ### Using the resource
 

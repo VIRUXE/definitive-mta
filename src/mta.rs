@@ -4,8 +4,17 @@ use crate::diff::{FieldChange, FileReport, Record, Report, Status};
 use anyhow::{ensure, Context, Result};
 use std::{collections::BTreeMap, fmt::Write as _, fs, path::Path};
 
-const SERVER_LUA: &str = include_str!("../lua/server.lua");
-const CLIENT_LUA: &str = include_str!("../lua/client.lua");
+/// The resource's scripts in load order (after `shared/data.lua`): path, MTA script type, source.
+const SCRIPTS: &[(&str, &str, &str)] = &[
+    ("shared/util.lua", "shared", include_str!("../lua/shared/util.lua")),
+    ("server/settings.lua", "server", include_str!("../lua/server/settings.lua")),
+    ("server/handling.lua", "server", include_str!("../lua/server/handling.lua")),
+    ("server/weapons.lua", "server", include_str!("../lua/server/weapons.lua")),
+    ("server/main.lua", "server", include_str!("../lua/server/main.lua")),
+    ("client/groups.lua", "client", include_str!("../lua/client/groups.lua")),
+    ("client/objects.lua", "client", include_str!("../lua/client/objects.lua")),
+    ("client/main.lua", "client", include_str!("../lua/client/main.lua")),
+];
 
 /// SA weapon.dat names to weapon IDs.
 const WEAPONS: &[(&str, u32)] = &[
@@ -152,7 +161,7 @@ fn handling(report: &Report, file: &str, c: &FieldChange) -> Result<Lua, String>
                 return Err("not a number".into());
             };
             // Fields MTA reports in cfg units (checked against a server, or plain metres),
-            // where server.lua writes the Definitive value as-is when the classic one is 0.
+            // where server/handling.lua writes the Definitive value as-is when the classic one is 0.
             let same_units = matches!(property.as_str(), "maxVelocity" | "percentSubmerged" | "centerOfMass");
             if x == 0.0 && !same_units {
                 return Err("the classic value is 0, so the unit MTA uses for it cannot be inferred".into());
@@ -332,7 +341,7 @@ fn object(file: &str, report: &FileReport, key: &str, changes: &[&FieldChange]) 
             }
         }
     }
-    // MTA cannot read a group's effect back, so client.lua could not copy it into a
+    // MTA cannot read a group's effect back, so client/groups.lua could not copy it into a
     // free group: restate an unchanged effect so the copy keeps it.
     let fx_changed = changes.iter().any(|c| c.field == "fxName");
     if !set.is_empty() && !fx_changed {
@@ -423,6 +432,7 @@ fn data_lua(plan: &Plan, report: &Report) -> String {
 }
 
 fn meta_xml(name: &str) -> String {
+    let scripts: String = SCRIPTS.iter().map(|(path, kind, _)| format!("    <script src=\"{path}\" type=\"{kind}\" />\n")).collect();
     format!(
         r#"<meta>
     <info name="{name}" author="definitive-mta" type="script" version="1.0.0"
@@ -432,10 +442,8 @@ fn meta_xml(name: &str) -> String {
         <!-- Comma-separated change IDs from README.md to leave out, e.g. object/newstandnew1 -->
         <setting name="*disabled" value="" friendlyname="Disabled changes" accept="*" />
     </settings>
-    <script src="data.lua" type="shared" />
-    <script src="server.lua" type="server" />
-    <script src="client.lua" type="client" />
-</meta>
+    <script src="shared/data.lua" type="shared" />
+{scripts}</meta>
 "#
     )
 }
@@ -502,15 +510,16 @@ pub fn write<'a>(report: &'a Report, out: &Path, name: &str, force: bool) -> Res
         ensure!(ours || force, "{} exists and was not made by this command; pass --force to overwrite", out.display());
     }
     let plan = plan(report);
-    fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
-    for (file, body) in [
+    let mut files = vec![
         ("meta.xml", meta_xml(name)),
-        ("data.lua", data_lua(&plan, report)),
-        ("server.lua", SERVER_LUA.to_string()),
-        ("client.lua", CLIENT_LUA.to_string()),
+        ("shared/data.lua", data_lua(&plan, report)),
         ("README.md", readme(&plan, report, name)),
-    ] {
-        fs::write(out.join(file), body)?;
+    ];
+    files.extend(SCRIPTS.iter().map(|(path, _, source)| (*path, source.to_string())));
+    for (file, body) in files {
+        let path = out.join(file);
+        fs::create_dir_all(path.parent().unwrap()).with_context(|| format!("creating {}", out.display()))?;
+        fs::write(path, body)?;
     }
     Ok(plan)
 }

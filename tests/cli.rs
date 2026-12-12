@@ -56,7 +56,7 @@ fn generates_resource_from_synthetic_files() {
     let (ok, log) = run(&["mta", "--classic", classic.to_str().unwrap(), "--definitive", de.to_str().unwrap(), "-o", out.to_str().unwrap()]);
     assert!(ok, "{log}");
 
-    let data = fs::read_to_string(out.join("data.lua")).unwrap();
+    let data = fs::read_to_string(out.join("shared/data.lua")).unwrap();
     assert!(data.contains(r#"id = "handling/boaty/percentsubmerged", models = {900}, property = "percentSubmerged", mode = "scale", classic = 15, definitive = 8, integer = true"#), "{data}");
     assert!(data.contains(r#"model = "thing1""#) && data.contains(r#"property = "turn_mass", value = 50"#), "{data}");
     assert!(data.contains(r#"property = "col_damage_effect", value = "change_model""#), "{data}");
@@ -67,9 +67,11 @@ fn generates_resource_from_synthetic_files() {
         assert!(readme.contains(needle), "README lacks {needle:?}:\n{readme}");
     }
     let meta = fs::read_to_string(out.join("meta.xml")).unwrap();
-    assert!(meta.contains(r#"<info name="res""#) && meta.contains(r#"src="client.lua" type="client""#));
-    for f in ["server.lua", "client.lua"] {
-        assert!(out.join(f).is_file());
+    assert!(meta.contains(r#"<info name="res""#) && meta.contains(r#"src="client/main.lua" type="client""#));
+    let scripts: Vec<&str> = meta.split(r#"<script src=""#).skip(1).map(|s| s.split('"').next().unwrap()).collect();
+    assert_eq!(scripts.first(), Some(&"shared/data.lua"), "{meta}");
+    for f in &scripts {
+        assert!(out.join(f).is_file(), "{f} listed in meta.xml but not written");
     }
 
     // Regenerating over our own output is allowed; over a foreign folder it is not.
@@ -100,7 +102,7 @@ fn real_install() {
     let out = scratch("real").join("definitive");
     let (ok, log) = run(&["mta", "--classic", &classic, "--definitive", &de, "-o", out.to_str().unwrap()]);
     assert!(ok, "{log}");
-    let data = fs::read_to_string(out.join("data.lua")).unwrap();
+    let data = fs::read_to_string(out.join("shared/data.lua")).unwrap();
     assert!(data.contains(r#"id = "handling/reefer/percentsubmerged", models = {453}"#), "{data}");
     for model in ["aw_streettree1", "newstandnew1", "cr_guncrate"] {
         assert!(data.to_ascii_lowercase().contains(&format!("model = \"{model}\"")), "{model} missing:\n{data}");
