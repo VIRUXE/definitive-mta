@@ -1,0 +1,11 @@
+[package]
+name = "definitive-mta"
+version = "0.1.0"
+edition = "2024"
+license = "Unlicense"
+description = "Compare classic GTA San Andreas data files with the Definitive Edition's and generate an MTA:SA resource applying what MTA can apply"
+readme = "README.md"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
