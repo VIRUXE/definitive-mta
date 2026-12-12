@@ -56,12 +56,14 @@ local function applyHandling(change)
                 log(change.id .. ": model " .. model .. " already customised by another resource, left alone")
             elseif setModelHandling(model, change.property, want) then
                 applied[#applied + 1] = { kind = "model", model = model, property = change.property, before = copy(current), after = want }
-                -- setModelHandling does not reach vehicles that already exist.
+                -- setModelHandling does not reach vehicles that already exist. Vehicles created
+                -- later copy the model's handling, so stop reverts every vehicle still holding
+                -- the new value, not just these.
                 for _, vehicle in ipairs(getElementsByType("vehicle")) do
                     if getElementModel(vehicle) == model then
                         local now = getVehicleHandling(vehicle)[change.property]
-                        if close(now, original) and setVehicleHandling(vehicle, change.property, want) then
-                            applied[#applied + 1] = { kind = "vehicle", vehicle = vehicle, property = change.property, before = copy(now), after = want }
+                        if close(now, original) then
+                            setVehicleHandling(vehicle, change.property, want)
                         end
                     end
                 end
@@ -143,9 +145,10 @@ addEventHandler("onResourceStop", resourceRoot, function()
             if close(getModelHandling(a.model)[a.property], a.after) then
                 setModelHandling(a.model, a.property, a.before)
             end
-        elseif a.kind == "vehicle" then
-            if isElement(a.vehicle) and close(getVehicleHandling(a.vehicle)[a.property], a.after) then
-                setVehicleHandling(a.vehicle, a.property, a.before)
+            for _, vehicle in ipairs(getElementsByType("vehicle")) do
+                if getElementModel(vehicle) == a.model and close(getVehicleHandling(vehicle)[a.property], a.after) then
+                    setVehicleHandling(vehicle, a.property, a.before)
+                end
             end
         elseif a.kind == "flags" then
             if close(getWeaponProperty(a.weapon, a.skill, "flags"), a.after) then
